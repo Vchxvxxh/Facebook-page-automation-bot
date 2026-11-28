@@ -1,13 +1,17 @@
 import json
 import os
+import re
 import feedparser
+import requests
 from google import genai
+from image_maker import create_news_card
 
 RSS_FEEDS = [
     "https://techcrunch.com/feed/",
     "https://www.theverge.com/rss/index.xml",
 ]
 SEEN_FILE = "seen_news.json"
+RAW_IMAGE_FILE = "raw_news_image.jpg"
 
 def load_seen():
     if os.path.exists(SEEN_FILE):
@@ -19,18 +23,57 @@ def save_seen(seen_list):
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(seen_list[-200:], f, ensure_ascii=False, indent=2)
 
+def extract_image_url(entry):
+    # 1. Check media_content / media_thumbnail
+    for key in ("media_content", "media_thumbnail"):
+        items = entry.get(key)
+        if items and isinstance(items, list) and items[0].get("url"):
+            return items[0]["url"]
+
+    # 2. Check enclosures
+    for enc in entry.get("enclosures", []):
+        if enc.get("type", "").startswith("image/") and enc.get("href"):
+            return enc["href"]
+
+    # 3. Check image tag inside summary/content
+    html_blob = ""
+    if entry.get("summary"):
+        html_blob += entry["summary"]
+    if entry.get("content"):
+        html_blob += " ".join(c.get("value", "") for c in entry["content"])
+
+    match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_blob, re.IGNORECASE)
+    if match:
+        return match.group(1)
+
+    return None
+
+def download_image(url, save_path=RAW_IMAGE_FILE):
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        resp = requests.get(url, headers=headers, timeout=15)
+        resp.raise_for_status()
+        with open(save_path, "wb") as f:
+            f.write(resp.content)
+        return save_path
+    except Exception as e:
+        print("Image download failed:", e)
+        return None
+
 def get_latest_news(seen_links):
     for url in RSS_FEEDS:
         feed = feedparser.parse(url)
         for entry in feed.entries[:10]:
             link = entry.get("link", "").strip()
             title = entry.get("title", "").strip()
-            summary = entry.get("summary", "").strip()
-            if link and title and link not in seen_links:
+            summary = re.sub(r"<[^>]+>", "", entry.get("summary", "")).strip()
+            img_url = extract_image_url(entry)
+            if link and title and img_url and link not in seen_links:
                 return {
                     "title": title,
                     "summary": summary[:400],
                     "link": link,
+                    "image_url": img_url,
                 }
     return None
 
@@ -59,11 +102,17 @@ if __name__ == "__main__":
     seen = load_seen()
     news = get_latest_news(seen)
     if not news:
-        print("No new news found.")
+        print("No new news with image found.")
     else:
-        data = generate_post_text(news)
-        seen.append(news["link"])
-        save_seen(seen)
-        print("HOOK:", data["hook"])
-        print("CAPTION:", data["caption"])
-        print("HASHTAGS:", " ".join(data["hashtags"]))
+        img_file = download_image(news["image_url"])
+        if not img_file:
+            print("Could not download news image.")
+        else:
+            data = generate_post_text(news)
+            card_path = create_news_card(img_file, data["hook"], "post_card.jpg")
+            seen.append(news["link"])
+            save_seen(seen)
+            print("CARD CREATED:", card_path)
+            print("HOOK:", data["hook"])
+            print("CAPTION:", data["caption"])
+            print("HASHTAGS:", " ".join(data["hashtags"]))
