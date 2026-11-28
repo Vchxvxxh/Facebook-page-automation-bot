@@ -95,7 +95,7 @@ Create a post package from this tech/AI news in clean English.
 Return ONLY valid JSON with keys: "hook", "caption", "hashtags".
 
 Rules:
-- "hook": short, punchy 1 sentence (max 10 words) to place over a dark bottom gradient on an image. Wrap 1 to 3 key/important words in double asterisks like **AI chip** so they can be styled differently. Always include at least one **word**.
+- "hook": short, punchy 1 sentence (max 10 words) to place over a dark bottom gradient on an image. Use two markers: wrap 2 to 3 key words in double asterisks like **AI chip** for bold emphasis, AND wrap ONLY ONE single most important word in triple asterisks like ***breakthrough*** for red highlight. Every sentence must include both **...** (2-3 words) and ***...*** (1 word).
 - "caption": clear, engaging 2-3 short sentences based strictly on the news. Do not invent facts.
 - "hashtags": list of 4 relevant hashtags (e.g. ["#AI", "#TechNews", "#Innovation", "#FutureTech"]).
 
