@@ -1,10 +1,14 @@
 import json
 import os
 import re
+import socket
 import feedparser
 import requests
 from google import genai
 from image_maker import create_news_card
+
+# Prevent any socket/RSS call from hanging forever
+socket.setdefaulttimeout(15)
 
 RSS_FEEDS = [
     "https://techcrunch.com/feed/",
@@ -13,29 +17,29 @@ RSS_FEEDS = [
 SEEN_FILE = "seen_news.json"
 RAW_IMAGE_FILE = "raw_news_image.jpg"
 
+
 def load_seen():
     if os.path.exists(SEEN_FILE):
         with open(SEEN_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
+
 def save_seen(seen_list):
     with open(SEEN_FILE, "w", encoding="utf-8") as f:
         json.dump(seen_list[-200:], f, ensure_ascii=False, indent=2)
 
+
 def extract_image_url(entry):
-    # 1. Check media_content / media_thumbnail
     for key in ("media_content", "media_thumbnail"):
         items = entry.get(key)
         if items and isinstance(items, list) and items[0].get("url"):
             return items[0]["url"]
 
-    # 2. Check enclosures
     for enc in entry.get("enclosures", []):
         if enc.get("type", "").startswith("image/") and enc.get("href"):
             return enc["href"]
 
-    # 3. Check image tag inside summary/content
     html_blob = ""
     if entry.get("summary"):
         html_blob += entry["summary"]
@@ -48,10 +52,11 @@ def extract_image_url(entry):
 
     return None
 
+
 def download_image(url, save_path=RAW_IMAGE_FILE):
     try:
         headers = {"User-Agent": "Mozilla/5.0"}
-        resp = requests.get(url, headers=headers, timeout=15)
+        resp = requests.get(url, headers=headers, timeout=12)
         resp.raise_for_status()
         with open(save_path, "wb") as f:
             f.write(resp.content)
@@ -60,9 +65,12 @@ def download_image(url, save_path=RAW_IMAGE_FILE):
         print("Image download failed:", e)
         return None
 
+
 def get_latest_news(seen_links):
     for url in RSS_FEEDS:
+        print("Fetching feed:", url)
         feed = feedparser.parse(url)
+        print("Entries found:", len(feed.entries))
         for entry in feed.entries[:10]:
             link = entry.get("link", "").strip()
             title = entry.get("title", "").strip()
@@ -77,7 +85,9 @@ def get_latest_news(seen_links):
                 }
     return None
 
+
 def generate_post_text(news):
+    print("Calling Gemini API...")
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     prompt = f"""
 Create a Facebook post package from this tech/AI news in clean English.
@@ -98,12 +108,16 @@ News Summary: {news["summary"]}
     )
     return json.loads(response.text)
 
+
 if __name__ == "__main__":
+    print("Starting script...")
     seen = load_seen()
     news = get_latest_news(seen)
     if not news:
         print("No new news with image found.")
     else:
+        print("Selected news:", news["title"])
+        print("Image URL:", news["image_url"])
         img_file = download_image(news["image_url"])
         if not img_file:
             print("Could not download news image.")
