@@ -101,12 +101,26 @@ Rules:
 News Title: {news["title"]}
 News Summary: {news["summary"]}
 """
-    response = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
-    return json.loads(response.text)
+    models_to_try = ["gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"]
+
+    for model_name in models_to_try:
+        try:
+            print("Trying model:", model_name)
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={"response_mime_type": "application/json"},
+            )
+            return json.loads(response.text)
+        except Exception as e:
+            print(f"Model {model_name} failed: {e}")
+
+    short_hook = " ".join(news["title"].split()[:8])
+    return {
+        "hook": short_hook,
+        "caption": f"{news['title']}. {news['summary'][:180]}",
+        "hashtags": ["#TechNews", "#AI", "#Innovation", "#Updates"],
+    }
 
 
 if __name__ == "__main__":
