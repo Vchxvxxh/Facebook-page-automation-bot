@@ -6,6 +6,7 @@ import feedparser
 import requests
 from google import genai
 from image_maker import create_news_card
+from fb_poster import post_photo_to_page
 
 # Prevent any socket/RSS call from hanging forever
 socket.setdefaulttimeout(15)
@@ -122,7 +123,6 @@ News Summary: {news["summary"]}
         "hashtags": ["#TechNews", "#AI", "#Innovation", "#Updates"],
     }
 
-
 if __name__ == "__main__":
     print("Starting script...")
     seen = load_seen()
@@ -138,9 +138,10 @@ if __name__ == "__main__":
         else:
             data = generate_post_text(news)
             card_path = create_news_card(img_file, data["hook"], "post_card.jpg")
+            fb_res = post_photo_to_page(card_path, data["caption"], data["hashtags"])
             seen.append(news["link"])
             save_seen(seen)
-            print("CARD CREATED:", card_path)
+            print("SENT TO ZAPIER:", fb_res)
             print("HOOK:", data["hook"])
             print("CAPTION:", data["caption"])
             print("HASHTAGS:", " ".join(data["hashtags"]))
