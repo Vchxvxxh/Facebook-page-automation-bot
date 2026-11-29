@@ -6,7 +6,6 @@ import feedparser
 import requests
 from google import genai
 from image_maker import create_news_card
-from fb_poster import post_photo_to_page
 
 # Prevent any socket/RSS call from hanging forever
 socket.setdefaulttimeout(15)
@@ -124,6 +123,36 @@ News Summary: {news["summary"]}
     }
 
 
+def post_to_telegram(image_path: str, caption: str, hashtags: list[str] | None = None):
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+    if not bot_token or not chat_id:
+        return {"error": "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID"}
+
+    full_caption = caption.strip()
+    if hashtags:
+        tags_text = " ".join(t if t.startswith("#") else f"#{t}" for t in hashtags).strip()
+        if tags_text:
+            full_caption = f"{full_caption}\n\n{tags_text}".strip()
+
+    # Telegram photo caption limit is 1024 characters
+    full_caption = full_caption[:1024]
+
+    url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
+    try:
+        with open(image_path, "rb") as photo_file:
+            resp = requests.post(
+                url,
+                data={"chat_id": chat_id, "caption": full_caption},
+                files={"photo": photo_file},
+                timeout=30,
+            )
+        return resp.json()
+    except Exception as e:
+        return {"error": str(e)}
+
+
 if __name__ == "__main__":
     print("Starting script...")
     seen = load_seen()
@@ -139,10 +168,10 @@ if __name__ == "__main__":
         else:
             data = generate_post_text(news)
             card_path = create_news_card(img_file, data["hook"], "post_card.jpg")
-            fb_res = post_photo_to_page(card_path, data["caption"], data["hashtags"])
+            tg_res = post_to_telegram(card_path, data["caption"], data["hashtags"])
             seen.append(news["link"])
             save_seen(seen)
-            print("SENT TO ZAPIER:", fb_res)
+            print("SENT TO TELEGRAM:", tg_res)
             print("HOOK:", data["hook"])
             print("CAPTION:", data["caption"])
             print("HASHTAGS:", " ".join(data["hashtags"]))
