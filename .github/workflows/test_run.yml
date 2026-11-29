@@ -3,8 +3,7 @@ name: Daily Tech News Poster
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 14 * * *" # রাত ৮:০০টা BDT
-    - cron: "0 23 * * *" # ভোর ৫:০০টা BDT
+    - cron: "0 14 */2 * *" # প্রতি ২ দিনে ১ বার (রাত ৮:০০টা BDT)
 
 permissions:
   contents: write
